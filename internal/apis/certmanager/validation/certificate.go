@@ -259,7 +259,25 @@ func ValidateUpdateCertificate(a *admissionv1.AdmissionRequest, oldObj, obj runt
 	oldCrt := oldObj.(*internalcmapi.Certificate)
 	crt := obj.(*internalcmapi.Certificate)
 	allErrs := validateCertificateSpec(&crt.Spec, &oldCrt.Spec, field.NewPath("spec"))
+
+	// Validate that issuerRef cannot be mutated after creation
+	allErrs = append(allErrs, validateIssuerRefImmutability(&oldCrt.Spec.IssuerRef, &crt.Spec.IssuerRef, field.NewPath("spec", "issuerRef"))...)
+
 	return allErrs, nil
+}
+
+// validateIssuerRefImmutability validates that the issuerRef cannot be changed after creation
+// This prevents security issues where an untrusted issuer could be swapped in after the certificate is created
+func validateIssuerRefImmutability(oldIssuerRef, newIssuerRef *cmmeta.IssuerReference, fldPath *field.Path) field.ErrorList {
+	el := field.ErrorList{}
+
+	if oldIssuerRef.Name != newIssuerRef.Name ||
+		oldIssuerRef.Kind != newIssuerRef.Kind ||
+		oldIssuerRef.Group != newIssuerRef.Group {
+		el = append(el, field.Forbidden(fldPath, "spec.issuerRef cannot be changed after creation to prevent security bypass"))
+	}
+
+	return el
 }
 
 func validateIssuerRef(issuerRef cmmeta.IssuerReference, fldPath *field.Path) field.ErrorList {
